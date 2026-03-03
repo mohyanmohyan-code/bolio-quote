@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>卜里歐 - 快速報價系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .a4-page {
+            width: 210mm;
+            min-height: 297mm;
+            background: white;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            margin: 0 auto;
+            padding: 15mm;
+            font-family: 'Microsoft JhengHei', sans-serif;
+        }
+        .table-header th { border-bottom: 2px solid #333; padding: 8px 4px; text-align: left; }
+        .table-row td { border-bottom: 1px solid #ddd; padding: 8px 4px; vertical-align: middle; }
+
+        @page { size: A4; margin: 10mm 0; }
+        @media print {
+            body { background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            #input-section { display: none !important; }
+            #preview-section { width: 100% !important; margin: 0 !important; padding: 0 !important; background: white !important; overflow: visible !important; }
+            .a4-page { box-shadow: none !important; margin: 0 auto !important; width: 210mm !important; min-height: auto !important; }
+            tr, .avoid-break { page-break-inside: avoid; }
+            thead { display: table-header-group; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex overflow-hidden">
+
+    <div id="input-section" class="w-1/3 bg-white p-6 shadow-lg overflow-y-auto flex flex-col gap-6">
+        
+        <div class="flex justify-between items-center border-b pb-3">
+            <div class="flex items-center gap-4">
+                <h1 class="text-xl font-bold text-gray-800">設定與輸入</h1>
+                <button onclick="clearData()" class="text-xs text-red-500 hover:text-red-700 transition-colors bg-red-50 px-2 py-1 rounded border border-red-100">
+                    ↻ 重新填寫
+                </button>
+            </div>
+            <button onclick="window.print()" class="bg-green-600 text-white px-4 py-2 text-sm rounded shadow hover:bg-green-700 transition-colors font-bold flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+                列印 / PDF
+            </button>
+        </div>
+        
+        <div class="bg-gray-50 p-4 rounded border">
+            <h2 class="font-bold mb-3 text-sm flex justify-between">
+                專案基本資料
+                <span id="save-status" class="text-xs text-green-600 font-normal hidden">已自動儲存 ✓</span>
+            </h2>
+            <input type="text" id="clientName" placeholder="客戶名稱 (例如: 義大醫院)" class="w-full mb-3 p-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-500" oninput="updatePreview()">
+            <input type="text" id="clientAddress" placeholder="客戶地址" class="w-full mb-3 p-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-500" oninput="updatePreview()">
+            <div class="flex items-center gap-2">
+                <span class="text-sm text-gray-600">報價日期：</span>
+                <input type="date" id="quoteDate" class="p-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-500 w-full" onchange="updatePreview()">
+            </div>
+        </div>
+
+        <div class="bg-gray-50 p-4 rounded border flex justify-between items-center text-sm">
+            <h2 class="font-bold">稅金計算</h2>
+            <select id="taxType" class="p-2 border border-gray-300 rounded focus:outline-none focus:border-blue-500" onchange="calculateTotal()">
+                <option value="none">未稅 (不加收)</option>
+                <option value="include">外加 5% 營業稅</option>
+            </select>
+        </div>
+
+        <div>
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="font-bold text-sm">報價項目 <span class="text-xs text-gray-400 font-normal ml-2">(拖曳左側 ☰ 排序)</span></h2>
+                <button onclick="addItem()" class="bg-blue-600 text-white px-3 py-1.5 text-sm rounded hover:bg-blue-700 transition-colors shadow-sm">+ 新增項目</button>
+            </div>
+            <div id="items-container" class="flex flex-col gap-4">
+                </div>
+        </div>
+    </div>
+
+    <div id="preview-section" class="w-2/3 overflow-y-auto p-8 bg-gray-200 flex justify-center">
+        <div class="a4-page relative flex flex-col">
+            
+            <div class="flex justify-between items-end border-b-2 border-gray-800 pb-4 mb-4">
+                <div>
+                    <img src="LOGO-1.avif" alt="卜里歐 LOGO" class="h-16 mb-2 object-contain" onerror="this.style.display='none'; this.insertAdjacentHTML('afterend', '<h1 class=\'text-3xl font-bold mb-2\'>卜里歐國際有限公司</h1>');">
+                    <p class="text-sm text-gray-600">地址: 台中市南屯區文山路58號</p>
+                    <p class="text-sm text-gray-600">TEL: (04) 2355-4905</p>
+                </div>
+                <div class="text-right">
+                    <h2 class="text-2xl font-bold tracking-widest mb-2 text-gray-800">報價單</h2>
+                    <p class="text-sm">報價日期: <span id="preview-date"></span></p>
+                    <p class="text-sm">專案聯絡人: LITA HO / 0903994082</p>
+                </div>
+            </div>
+
+            <div class="mb-4 flex gap-4 text-sm">
+                <p><strong>客戶名稱：</strong> <span id="preview-clientName"></span></p>
+                <p><strong>客戶地址：</strong> <span id="preview-clientAddress"></span></p>
+            </div>
+
+            <table class="w-full text-sm mb-6 flex-grow">
+                <thead>
+                    <tr class="table-header">
+                        <th class="w-10">項次</th>
+                        <th class="w-24">圖片</th>
+                        <th class="w-20">使用空間</th>
+                        <th>品名 / 型號 / 規格(cm)</th>
+                        <th class="w-12 text-center">數量</th>
+                        <th class="w-20 text-right">單價</th>
+                        <th class="w-20 text-right">金額</th>
+                    </tr>
+                </thead>
+                <tbody id="preview-tbody">
+                    </tbody>
+            </table>
+
+            <div class="flex justify-end mb-6 avoid-break">
+                <table class="w-48 text-sm">
+                    <tr><td class="text-right py-1">小計：</td><td class="text-right font-bold" id="preview-subtotal">$0</td></tr>
+                    <tr id="tax-row" class="hidden"><td class="text-right py-1">稅金 (5%)：</td><td class="text-right" id="preview-tax">$0</td></tr>
+                    <tr class="border-t-2 border-gray-800"><td class="text-right py-2 font-bold">合計：</td><td class="text-right font-bold text-lg text-red-600" id="preview-total">$0</td></tr>
+                </table>
+            </div>
+
+            <div class="text-xs text-gray-700 mt-auto avoid-break">
+                <div class="mb-4">
+                    <h3 class="font-bold border-b border-gray-300 mb-2 pb-1 text-left">注意事項</h3>
+                    <ol class="list-decimal list-outside pl-5 text-left leading-relaxed space-y-1">
+                        <li>請於確認品項及價格無誤後，簽收回傳。</li>
+                        <li>本訂購單貨品為客製化傢俱，圖片僅供製作時參考，部分產品為天然材質，商品以實際到貨為主。商品規格依買賣雙方簽訂之圖面與材質為準。</li>
+                        <li>本訂購單商品顏色／款式／尺寸經客戶確認後，恕不接受變更及修改。</li>
+                        <li>本訂購單之貨品，若因買方臨時取消或變更，則訂金不可退還以償賣方損失，亦不得換取其他貨品。</li>
+                        <li>以上報價依圖示粗估，須依實際狀況為主。</li>
+                        <li>此報價單之報價有效期為 14 天。</li>
+                        <li>如為進口傢俱報價，稅金運費另計。</li>
+                        <li>本單視同合約，一經簽訂生效，違約者放棄先訴抗辯權。</li>
+                    </ol>
+                </div>
+                <div class="flex justify-between border-t border-gray-300 pt-3">
+                    <div class="text-left">
+                        <p class="font-bold mb-1">匯款帳號</p>
+                        <p>戶名: 卜里歐國際有限公司</p>
+                        <p>帳號: 台灣銀行(004) 新店分行 075001033423</p>
+                        <p class="text-red-600 mt-1">匯款完成請來電並傳收據告知</p>
+                    </div>
+                    <div class="flex gap-12 mt-4 text-sm">
+                        <div>買方簽章：__________________</div>
+                        <div>賣方簽章：__________________</div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'bolio_quote_data';
+        let items = [];
+        let draggedItemIndex = null;
+        let saveTimeout = null;
+
+        // 將日期格式轉為民國年字串 (例如 115.03.03)
+        function formatTaiwanDate(dateObj) {
+            return `${dateObj.getFullYear() - 1911}.${String(dateObj.getMonth() + 1).padStart(2, '0')}.${String(dateObj.getDate()).padStart(2, '0')}`;
+        }
+        
+        window.onload = function() {
+            // 預設填寫今日日期 (西元年格式供 input date 使用)
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            document.getElementById('quoteDate').value = `${yyyy}-${mm}-${dd}`;
+            
+            loadData();
+        };
+
+        function saveData() {
+            const data = {
+                clientName: document.getElementById('clientName').value,
+                clientAddress: document.getElementById('clientAddress').value,
+                quoteDate: document.getElementById('quoteDate').value,
+                taxType: document.getElementById('taxType').value,
+                items: items
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            
+            const status = document.getElementById('save-status');
+            status.classList.remove('hidden');
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => { status.classList.add('hidden'); }, 1500);
+        }
+
+        function loadData() {
+            const savedData = localStorage.getItem(STORAGE_KEY);
+            if (savedData) {
+                try {
+                    const data = JSON.parse(savedData);
+                    document.getElementById('clientName').value = data.clientName || '';
+                    document.getElementById('clientAddress').value = data.clientAddress || '';
+                    if(data.quoteDate) document.getElementById('quoteDate').value = data.quoteDate;
+                    document.getElementById('taxType').value = data.taxType || 'none';
+                    items = data.items || [];
+                    
+                    updatePreview(false);
+                    
+                    if (items.length === 0) {
+                        addItem();
+                    } else {
+                        renderInputCards();
+                        renderPreviewTable();
+                        calculateTotal(false);
+                    }
+                } catch(e) {
+                    addItem();
+                }
+            } else {
+                addItem();
+            }
+        }
+
+        function clearData() {
+            if(confirm('確定要清除所有資料，開啟一張全新的報價單嗎？')) {
+                localStorage.removeItem(STORAGE_KEY);
+                document.getElementById('clientName').value = '';
+                document.getElementById('clientAddress').value = '';
+                
+                const today = new Date();
+                document.getElementById('quoteDate').value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+                
+                document.getElementById('taxType').value = 'none';
+                items = [];
+                updatePreview(false);
+                addItem();
+            }
+        }
+
+        function updatePreview(shouldSave = true) {
+            document.getElementById('preview-clientName').innerText = document.getElementById('clientName').value;
+            document.getElementById('preview-clientAddress').innerText = document.getElementById('clientAddress').value;
+            
+            const inputDateStr = document.getElementById('quoteDate').value;
+            if(inputDateStr) {
+                const dateObj = new Date(inputDateStr);
+                document.getElementById('preview-date').innerText = formatTaiwanDate(dateObj);
+            }
+            
+            if(shouldSave) saveData();
+        }
+
+        function addItem() {
+            const newItem = {
+                id: Date.now(),
+                image: '', space: '', name: '', model: '', size: '', qty: 1, price: 0
+            };
+            items.push(newItem);
+            renderInputCards();
+            renderPreviewTable();
+            saveData();
+        }
+
+        // --- 批次操作：複製卡片功能 ---
+        function duplicateItem(id) {
+            // 找到要複製的原始項目
+            const originalItem = items.find(i => i.id === id);
+            if (originalItem) {
+                // 創造一個新物件，複製內容，但給予新的 ID
+                const newItem = {
+                    ...originalItem, // 展開語法：複製所有屬性 (包含圖片)
+                    id: Date.now()   // 給予全新的時間戳記 ID
+                };
+                
+                // 將新項目插入到原始項目的正下方
+                const index = items.findIndex(i => i.id === id);
+                items.splice(index + 1, 0, newItem);
+                
+                renderInputCards();
+                renderPreviewTable();
+                calculateTotal(); // 重新計算金額並儲存
+            }
+        }
+
+        function removeItem(id) {
+            items = items.filter(item => item.id !== id);
+            renderInputCards();
+            renderPreviewTable();
+            calculateTotal();
+        }
+
+        function updateItemData(id, field, value) {
+            const item = items.find(i => i.id === id);
+            if(item) {
+                item[field] = field === 'qty' || field === 'price' ? Number(value) : value;
+                renderPreviewTable();
+                calculateTotal();
+            }
+        }
+
+        function handleImageUpload(id, event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const item = items.find(i => i.id === id);
+                if (item) {
+                    item.image = e.target.result;
+                    renderInputCards();
+                    renderPreviewTable();
+                    saveData();
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function renderInputCards() {
+            const container = document.getElementById('items-container');
+            container.innerHTML = '';
+            
+            items.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white p-4 border border-gray-200 rounded shadow-sm relative transition-colors duration-200';
+                card.draggable = true;
+                card.dataset.index = index;
+
+                // --- 拖曳排序邏輯 ---
+                card.addEventListener('dragstart', function(e) {
+                    draggedItemIndex = index;
+                    setTimeout(() => { this.classList.add('opacity-40', 'border-blue-400', 'border-dashed'); }, 0);
+                });
+
+                card.addEventListener('dragend', function() {
+                    this.classList.remove('opacity-40', 'border-blue-400', 'border-dashed');
+                    draggedItemIndex = null;
+                });
+
+                card.addEventListener('dragover', function(e) {
+                    e.preventDefault();
+                    this.classList.add('bg-blue-50');
+                });
+
+                card.addEventListener('dragleave', function() {
+                    this.classList.remove('bg-blue-50');
+                });
+
+                card.addEventListener('drop', function(e) {
+                    e.preventDefault();
+                    this.classList.remove('bg-blue-50');
+                    const targetIndex = parseInt(this.dataset.index);
+                    if (draggedItemIndex !== null && draggedItemIndex !== targetIndex) {
+                        const draggedItem = items.splice(draggedItemIndex, 1)[0];
+                        items.splice(targetIndex, 0, draggedItem);
+                        renderInputCards();
+                        renderPreviewTable();
+                        saveData();
+                    }
+                });
+                // -------------------
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-center mb-3 border-b pb-2 cursor-move" title="按住此處拖曳排序">
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-400 text-lg">☰</span>
+                            <span class="font-bold text-sm text-gray-700">項目 ${index + 1}</span>
+                        </div>
+                        <div class="flex gap-3">
+                            <button onclick="duplicateItem(${item.id})" class="text-blue-500 text-xs hover:text-blue-700 transition-colors cursor-pointer">複製此項目</button>
+                            <button onclick="removeItem(${item.id})" class="text-red-500 text-xs hover:text-red-700 transition-colors cursor-pointer">刪除</button>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center gap-3 mb-3 border p-2 rounded bg-gray-50">
+                        <div class="w-16 h-16 bg-white border border-gray-300 rounded overflow-hidden flex items-center justify-center flex-shrink-0">
+                            ${item.image ? `<img src="${item.image}" class="w-full h-full object-cover">` : `<span class="text-xs text-gray-400">上傳圖片</span>`}
+                        </div>
+                        <input type="file" accept="image/*" onchange="handleImageUpload(${item.id}, event)" class="text-sm text-gray-600 w-full file:mr-4 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 text-sm">
+                        <input type="text" placeholder="使用空間" value="${item.space}" oninput="updateItemData(${item.id}, 'space', this.value)" class="p-2 border border-gray-300 rounded col-span-2 focus:outline-none focus:border-blue-500">
+                        <input type="text" placeholder="品名 (如: 訂製單人沙發)" value="${item.name}" oninput="updateItemData(${item.id}, 'name', this.value)" class="p-2 border border-gray-300 rounded col-span-2 focus:outline-none focus:border-blue-500">
+                        <input type="text" placeholder="型號" value="${item.model}" oninput="updateItemData(${item.id}, 'model', this.value)" class="p-2 border border-gray-300 rounded focus:outline-none focus:border-blue-500">
+                        <input type="text" placeholder="規格尺寸(cm)" value="${item.size}" oninput="updateItemData(${item.id}, 'size', this.value)" class="p-2 border border-gray-300 rounded focus:outline-none focus:border-blue-500">
+                        
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-600 whitespace-nowrap">數量:</span>
+                            <input type="number" min="1" value="${item.qty}" oninput="updateItemData(${item.id}, 'qty', this.value)" class="p-2 border border-gray-300 rounded w-full focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-600 whitespace-nowrap">單價:</span>
+                            <input type="number" min="0" value="${item.price}" oninput="updateItemData(${item.id}, 'price', this.value)" class="p-2 border border-gray-300 rounded w-full focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function renderPreviewTable() {
+            const tbody = document.getElementById('preview-tbody');
+            tbody.innerHTML = '';
+            
+            items.forEach((item, index) => {
+                const amount = item.qty * item.price;
+                const tr = document.createElement('tr');
+                tr.className = 'table-row';
+                
+                tr.innerHTML = `
+                    <td class="text-center">${index + 1}</td>
+                    <td>
+                        <div class="w-20 h-20 bg-gray-50 border border-gray-200 overflow-hidden flex items-center justify-center m-auto">
+                            ${item.image ? `<img src="${item.image}" class="w-full h-full object-cover">` : `<span class="text-xs text-gray-400">無</span>`}
+                        </div>
+                    </td>
+                    <td>${item.space}</td>
+                    <td>
+                        <div class="font-bold text-base mb-1">${item.name}</div>
+                        ${item.model ? `<div class="text-xs text-gray-500 leading-tight">型號: ${item.model}</div>` : ''}
+                        ${item.size ? `<div class="text-xs text-gray-500 leading-tight">尺寸: ${item.size}</div>` : ''}
+                    </td>
+                    <td class="text-center">${item.qty}</td>
+                    <td class="text-right">$${item.price.toLocaleString()}</td>
+                    <td class="text-right font-semibold">$${amount.toLocaleString()}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function calculateTotal(shouldSave = true) {
+            const subtotal = items.reduce((sum, item) => sum + (item.qty * item.price), 0);
+            const taxType = document.getElementById('taxType').value;
+            let tax = 0;
+            
+            if(taxType === 'include') {
+                tax = Math.round(subtotal * 0.05);
+                document.getElementById('tax-row').classList.remove('hidden');
+            } else {
+                document.getElementById('tax-row').classList.add('hidden');
+            }
+            
+            const total = subtotal + tax;
+            
+            document.getElementById('preview-subtotal').innerText = `$${subtotal.toLocaleString()}`;
+            document.getElementById('preview-tax').innerText = `$${tax.toLocaleString()}`;
+            document.getElementById('preview-total').innerText = `$${total.toLocaleString()}`;
+            
+            if(shouldSave) saveData();
+        }
+    </script>
+</body>
+</html>
