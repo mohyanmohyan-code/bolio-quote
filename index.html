@@ -3,20 +3,36 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>卜里歐 - 快速報價系統</title>
+    <title>卜里歐 - 雙效報價與成本系統</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         .a4-page {
             width: 210mm;
             min-height: 297mm;
             background: white;
-            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            box-shadow: 0 0 15px rgba(0,0,0,0.1);
             margin: 0 auto;
             padding: 15mm;
             font-family: 'Microsoft JhengHei', sans-serif;
+            transition: all 0.3s ease;
         }
-        .table-header th { border-bottom: 2px solid #333; padding: 8px 4px; text-align: left; }
-        .table-row td { border-bottom: 1px solid #ddd; padding: 8px 4px; vertical-align: middle; }
+        .table-header th { border-bottom: 2px solid #333; padding: 10px 4px; text-align: left; }
+        
+        /* 友善高度近視的 Hover 效果：柔和淺藍底 + 左側深藍定位線 */
+        .table-row {
+            border-bottom: 1px solid #eee;
+            border-left: 4px solid transparent; /* 預設隱藏的左側邊線 */
+            transition: all 0.2s ease;
+        }
+        .table-row td { padding: 10px 4px; vertical-align: middle; }
+        .table-row:hover {
+            background-color: #f0f7ff; /* 柔和莫蘭迪淺藍 */
+            border-left: 4px solid #3b82f6; /* 醒目的深藍定位線 */
+        }
+
+        /* 模式切換的視覺隱藏 */
+        .mode-quote .only-cost { display: none !important; }
+        .mode-cost .only-quote { display: none !important; }
 
         @page { size: A4; margin: 10mm 0; }
         @media print {
@@ -26,58 +42,69 @@
             .a4-page { box-shadow: none !important; margin: 0 auto !important; width: 210mm !important; min-height: auto !important; }
             tr, .avoid-break { page-break-inside: avoid; }
             thead { display: table-header-group; }
+            /* 列印時取消 hover 效果 */
+            .table-row:hover { background-color: transparent; border-left: 4px solid transparent; }
         }
     </style>
 </head>
-<body class="bg-gray-100 h-screen flex overflow-hidden">
+<body class="bg-gray-100 h-screen flex overflow-hidden mode-quote" id="app-body">
 
-    <div id="input-section" class="w-1/3 bg-white p-6 shadow-lg overflow-y-auto flex flex-col gap-6">
+    <div id="input-section" class="w-1/3 bg-white p-6 shadow-lg overflow-y-auto flex flex-col gap-6 relative">
         
-        <div class="flex justify-between items-center border-b pb-3">
-            <div class="flex items-center gap-4">
-                <h1 class="text-xl font-bold text-gray-800">設定與輸入</h1>
-                <button onclick="clearData()" class="text-xs text-red-500 hover:text-red-700 transition-colors bg-red-50 px-2 py-1 rounded border border-red-100">
-                    ↻ 重新填寫
-                </button>
+        <div class="sticky top-0 bg-white z-10 pb-4 border-b flex justify-between items-center pt-2">
+            <div class="flex bg-gray-200 rounded-lg p-1">
+                <button id="btn-mode-quote" onclick="switchMode('quote')" class="px-4 py-1.5 rounded-md text-sm font-bold bg-white shadow-sm text-gray-800 transition-all">客戶報價模式</button>
+                <button id="btn-mode-cost" onclick="switchMode('cost')" class="px-4 py-1.5 rounded-md text-sm font-bold text-gray-500 hover:text-gray-700 transition-all">內部成本模式</button>
             </div>
-            <button onclick="window.print()" class="bg-green-600 text-white px-4 py-2 text-sm rounded shadow hover:bg-green-700 transition-colors font-bold flex items-center gap-1">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+            <button onclick="window.print()" class="bg-gray-800 text-white px-3 py-1.5 text-sm rounded shadow hover:bg-gray-900 transition-colors font-bold flex items-center gap-1">
                 列印 / PDF
             </button>
         </div>
         
-        <div class="bg-gray-50 p-4 rounded border">
+        <div class="bg-gray-50 p-4 rounded border border-gray-200">
             <h2 class="font-bold mb-3 text-sm flex justify-between">
                 專案基本資料
-                <span id="save-status" class="text-xs text-green-600 font-normal hidden">已自動儲存 ✓</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="clearData()" class="text-xs text-red-500 hover:text-red-700 transition-colors bg-red-50 px-2 py-0.5 rounded border border-red-100">↻ 清空</button>
+                    <span id="save-status" class="text-xs text-green-600 font-normal hidden">已儲存 ✓</span>
+                </div>
             </h2>
-            <input type="text" id="clientName" placeholder="客戶名稱 (例如: 義大醫院)" class="w-full mb-3 p-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-500" oninput="updatePreview()">
-            <input type="text" id="clientAddress" placeholder="客戶地址" class="w-full mb-3 p-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-500" oninput="updatePreview()">
-            <div class="flex items-center gap-2">
-                <span class="text-sm text-gray-600">報價日期：</span>
-                <input type="date" id="quoteDate" class="p-2 text-sm border border-gray-300 rounded focus:outline-none focus:border-blue-500 w-full" onchange="updatePreview()">
+            <input type="text" id="clientName" placeholder="客戶名稱 (例如: 義大醫院)" class="w-full mb-3 p-2 text-sm border rounded focus:outline-none focus:border-blue-500" oninput="updatePreview()">
+            <input type="text" id="clientAddress" placeholder="客戶地址" class="w-full mb-3 p-2 text-sm border rounded focus:outline-none focus:border-blue-500" oninput="updatePreview()">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <span class="text-xs text-gray-600 block mb-1">報價日期</span>
+                    <input type="date" id="quoteDate" class="w-full p-2 text-sm border rounded focus:outline-none focus:border-blue-500" onchange="updatePreview()">
+                </div>
+                <div>
+                    <span class="text-xs text-gray-600 block mb-1">稅金計算</span>
+                    <select id="taxType" class="w-full p-2 text-sm border rounded focus:outline-none focus:border-blue-500" onchange="calculateTotal()">
+                        <option value="none">未稅 (不加收)</option>
+                        <option value="include">外加 5% 營業稅</option>
+                    </select>
+                </div>
             </div>
-        </div>
-
-        <div class="bg-gray-50 p-4 rounded border flex justify-between items-center text-sm">
-            <h2 class="font-bold">稅金計算</h2>
-            <select id="taxType" class="p-2 border border-gray-300 rounded focus:outline-none focus:border-blue-500" onchange="calculateTotal()">
-                <option value="none">未稅 (不加收)</option>
-                <option value="include">外加 5% 營業稅</option>
-            </select>
+            
+            <div class="mt-3 pt-3 border-t border-gray-200 flex items-center justify-between">
+                <span class="text-sm font-bold text-gray-700">LITA 利潤分配比例</span>
+                <div class="flex items-center gap-1">
+                    <input type="number" id="litaPercent" value="30" min="0" max="100" class="w-16 p-1.5 text-sm text-right border rounded focus:outline-none focus:border-blue-500" oninput="calculateTotal()">
+                    <span class="text-gray-600 font-bold">%</span>
+                </div>
+            </div>
         </div>
 
         <div>
             <div class="flex justify-between items-center mb-3">
-                <h2 class="font-bold text-sm">報價項目 <span class="text-xs text-gray-400 font-normal ml-2">(拖曳左側 ☰ 排序)</span></h2>
-                <button onclick="addItem()" class="bg-blue-600 text-white px-3 py-1.5 text-sm rounded hover:bg-blue-700 transition-colors shadow-sm">+ 新增項目</button>
+                <h2 class="font-bold text-sm">報價/成本項目明細</h2>
+                <button onclick="addItem()" class="bg-blue-600 text-white px-3 py-1 text-sm rounded hover:bg-blue-700 transition-colors shadow-sm">+ 新增項目</button>
             </div>
-            <div id="items-container" class="flex flex-col gap-4">
+            <div id="items-container" class="flex flex-col gap-4 pb-12">
                 </div>
         </div>
     </div>
 
-    <div id="preview-section" class="w-2/3 overflow-y-auto p-8 bg-gray-200 flex justify-center">
+    <div id="preview-section" class="w-2/3 overflow-y-auto p-8 bg-gray-300 flex justify-center">
         <div class="a4-page relative flex flex-col">
             
             <div class="flex justify-between items-end border-b-2 border-gray-800 pb-4 mb-4">
@@ -87,8 +114,9 @@
                     <p class="text-sm text-gray-600">TEL: (04) 2355-4905</p>
                 </div>
                 <div class="text-right">
-                    <h2 class="text-2xl font-bold tracking-widest mb-2 text-gray-800">報價單</h2>
-                    <p class="text-sm">報價日期: <span id="preview-date"></span></p>
+                    <h2 class="text-2xl font-bold tracking-widest mb-2 text-gray-800 only-quote">報價單</h2>
+                    <h2 class="text-2xl font-bold tracking-widest mb-2 text-blue-800 only-cost">內部成本估算單</h2>
+                    <p class="text-sm">日期: <span id="preview-date"></span></p>
                     <p class="text-sm">專案聯絡人: LITA HO / 0903994082</p>
                 </div>
             </div>
@@ -98,31 +126,55 @@
                 <p><strong>客戶地址：</strong> <span id="preview-clientAddress"></span></p>
             </div>
 
+            <div class="only-cost mb-6 grid grid-cols-4 gap-4 bg-gray-50 p-4 rounded-lg border border-gray-200">
+                <div class="border-r pr-4">
+                    <p class="text-xs text-gray-500 mb-1">專案總報價 (未稅)</p>
+                    <p class="text-xl font-bold text-gray-800" id="dash-quote">$0</p>
+                </div>
+                <div class="border-r px-4">
+                    <p class="text-xs text-gray-500 mb-1">專案總支出 (成本)</p>
+                    <p class="text-xl font-bold text-gray-600" id="dash-cost">$0</p>
+                </div>
+                <div class="border-r px-4">
+                    <p class="text-xs text-gray-500 mb-1">專案總淨利 / 毛利率</p>
+                    <p class="text-xl font-bold text-green-600"><span id="dash-profit">$0</span> <span class="text-sm text-gray-500 font-normal ml-1" id="dash-margin">(0%)</span></p>
+                </div>
+                <div class="pl-4 bg-blue-50 -my-4 -mr-4 p-4 rounded-r-lg border-l border-blue-100 flex flex-col justify-center">
+                    <p class="text-xs text-blue-600 font-bold mb-1">LITA 分潤 (<span id="dash-lita-percent">30</span>%)</p>
+                    <p class="text-2xl font-black text-blue-700" id="dash-lita-profit">$0</p>
+                </div>
+            </div>
+
             <table class="w-full text-sm mb-6 flex-grow">
                 <thead>
                     <tr class="table-header">
-                        <th class="w-10">項次</th>
-                        <th class="w-24">圖片</th>
-                        <th class="w-20">使用空間</th>
-                        <th>品名 / 型號 / 規格(cm)</th>
-                        <th class="w-12 text-center">數量</th>
-                        <th class="w-20 text-right">單價</th>
-                        <th class="w-20 text-right">金額</th>
+                        <th class="w-8">項次</th>
+                        <th class="w-20">圖片</th>
+                        <th class="only-quote w-16">空間</th>
+                        <th>品名 / 規格</th>
+                        <th class="w-10 text-center">數量</th>
+                        
+                        <th class="only-quote w-20 text-right">單價</th>
+                        <th class="only-quote w-24 text-right">金額</th>
+                        
+                        <th class="only-cost w-20 text-right text-gray-500">單位成本</th>
+                        <th class="only-cost w-20 text-right">報價單價</th>
+                        <th class="only-cost w-20 text-right text-green-600">單項毛利</th>
                     </tr>
                 </thead>
                 <tbody id="preview-tbody">
                     </tbody>
             </table>
 
-            <div class="flex justify-end mb-6 avoid-break">
-                <table class="w-48 text-sm">
-                    <tr><td class="text-right py-1">小計：</td><td class="text-right font-bold" id="preview-subtotal">$0</td></tr>
-                    <tr id="tax-row" class="hidden"><td class="text-right py-1">稅金 (5%)：</td><td class="text-right" id="preview-tax">$0</td></tr>
-                    <tr class="border-t-2 border-gray-800"><td class="text-right py-2 font-bold">合計：</td><td class="text-right font-bold text-lg text-red-600" id="preview-total">$0</td></tr>
+            <div class="flex justify-end mb-6 avoid-break only-quote">
+                <table class="w-56 text-sm">
+                    <tr><td class="text-right py-1">小計：</td><td class="text-right font-bold w-24" id="preview-subtotal">$0</td></tr>
+                    <tr id="tax-row" class="hidden"><td class="text-right py-1">稅金 (5%)：</td><td class="text-right w-24" id="preview-tax">$0</td></tr>
+                    <tr class="border-t-2 border-gray-800"><td class="text-right py-2 font-bold">合計：</td><td class="text-right font-bold text-lg text-red-600 w-24" id="preview-total">$0</td></tr>
                 </table>
             </div>
 
-            <div class="text-xs text-gray-700 mt-auto avoid-break">
+            <div class="text-xs text-gray-700 mt-auto avoid-break only-quote">
                 <div class="mb-4">
                     <h3 class="font-bold border-b border-gray-300 mb-2 pb-1 text-left">注意事項</h3>
                     <ol class="list-decimal list-outside pl-5 text-left leading-relaxed space-y-1">
@@ -154,24 +206,38 @@
     </div>
 
     <script>
-        const STORAGE_KEY = 'bolio_quote_data';
+        const STORAGE_KEY = 'bolio_quote_system_v2';
         let items = [];
         let draggedItemIndex = null;
         let saveTimeout = null;
 
-        // 將日期格式轉為民國年字串 (例如 115.03.03)
+        // --- UI 模式切換邏輯 ---
+        function switchMode(mode) {
+            const body = document.getElementById('app-body');
+            const btnQuote = document.getElementById('btn-mode-quote');
+            const btnCost = document.getElementById('btn-mode-cost');
+
+            if (mode === 'quote') {
+                body.className = 'bg-gray-100 h-screen flex overflow-hidden mode-quote';
+                btnQuote.className = 'px-4 py-1.5 rounded-md text-sm font-bold bg-white shadow-sm text-gray-800 transition-all';
+                btnCost.className = 'px-4 py-1.5 rounded-md text-sm font-bold text-gray-500 hover:text-gray-700 transition-all';
+            } else {
+                body.className = 'bg-gray-100 h-screen flex overflow-hidden mode-cost';
+                btnCost.className = 'px-4 py-1.5 rounded-md text-sm font-bold bg-white shadow-sm text-blue-600 transition-all';
+                btnQuote.className = 'px-4 py-1.5 rounded-md text-sm font-bold text-gray-500 hover:text-gray-700 transition-all';
+            }
+        }
+
         function formatTaiwanDate(dateObj) {
             return `${dateObj.getFullYear() - 1911}.${String(dateObj.getMonth() + 1).padStart(2, '0')}.${String(dateObj.getDate()).padStart(2, '0')}`;
         }
         
         window.onload = function() {
-            // 預設填寫今日日期 (西元年格式供 input date 使用)
             const today = new Date();
             const yyyy = today.getFullYear();
             const mm = String(today.getMonth() + 1).padStart(2, '0');
             const dd = String(today.getDate()).padStart(2, '0');
             document.getElementById('quoteDate').value = `${yyyy}-${mm}-${dd}`;
-            
             loadData();
         };
 
@@ -181,6 +247,7 @@
                 clientAddress: document.getElementById('clientAddress').value,
                 quoteDate: document.getElementById('quoteDate').value,
                 taxType: document.getElementById('taxType').value,
+                litaPercent: document.getElementById('litaPercent').value,
                 items: items
             };
             localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -200,23 +267,14 @@
                     document.getElementById('clientAddress').value = data.clientAddress || '';
                     if(data.quoteDate) document.getElementById('quoteDate').value = data.quoteDate;
                     document.getElementById('taxType').value = data.taxType || 'none';
+                    document.getElementById('litaPercent').value = data.litaPercent || '30';
                     items = data.items || [];
                     
                     updatePreview(false);
-                    
-                    if (items.length === 0) {
-                        addItem();
-                    } else {
-                        renderInputCards();
-                        renderPreviewTable();
-                        calculateTotal(false);
-                    }
-                } catch(e) {
-                    addItem();
-                }
-            } else {
-                addItem();
-            }
+                    if (items.length === 0) addItem();
+                    else { renderInputCards(); renderPreviewTable(); calculateTotal(false); }
+                } catch(e) { addItem(); }
+            } else { addItem(); }
         }
 
         function clearData() {
@@ -224,10 +282,8 @@
                 localStorage.removeItem(STORAGE_KEY);
                 document.getElementById('clientName').value = '';
                 document.getElementById('clientAddress').value = '';
-                
                 const today = new Date();
                 document.getElementById('quoteDate').value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-                
                 document.getElementById('taxType').value = 'none';
                 items = [];
                 updatePreview(false);
@@ -238,20 +294,19 @@
         function updatePreview(shouldSave = true) {
             document.getElementById('preview-clientName').innerText = document.getElementById('clientName').value;
             document.getElementById('preview-clientAddress').innerText = document.getElementById('clientAddress').value;
-            
             const inputDateStr = document.getElementById('quoteDate').value;
             if(inputDateStr) {
                 const dateObj = new Date(inputDateStr);
                 document.getElementById('preview-date').innerText = formatTaiwanDate(dateObj);
             }
-            
             if(shouldSave) saveData();
         }
 
         function addItem() {
             const newItem = {
                 id: Date.now(),
-                image: '', space: '', name: '', model: '', size: '', qty: 1, price: 0
+                image: '', space: '', name: '', model: '', size: '', qty: 1, 
+                costPrice: 0, markup: 30, quotePrice: 0 // 新增成本與利潤欄位
             };
             items.push(newItem);
             renderInputCards();
@@ -259,24 +314,15 @@
             saveData();
         }
 
-        // --- 批次操作：複製卡片功能 ---
         function duplicateItem(id) {
-            // 找到要複製的原始項目
             const originalItem = items.find(i => i.id === id);
             if (originalItem) {
-                // 創造一個新物件，複製內容，但給予新的 ID
-                const newItem = {
-                    ...originalItem, // 展開語法：複製所有屬性 (包含圖片)
-                    id: Date.now()   // 給予全新的時間戳記 ID
-                };
-                
-                // 將新項目插入到原始項目的正下方
+                const newItem = { ...originalItem, id: Date.now() };
                 const index = items.findIndex(i => i.id === id);
                 items.splice(index + 1, 0, newItem);
-                
                 renderInputCards();
                 renderPreviewTable();
-                calculateTotal(); // 重新計算金額並儲存
+                calculateTotal();
             }
         }
 
@@ -287,19 +333,49 @@
             calculateTotal();
         }
 
-        function updateItemData(id, field, value) {
+        // --- 智慧雙向連動計算核心 ---
+        function handlePricingChange(id, field, value) {
+            const item = items.find(i => i.id === id);
+            if(!item) return;
+
+            const val = Number(value);
+            if (field === 'qty') {
+                item.qty = val;
+            } else if (field === 'costPrice') {
+                item.costPrice = val;
+                // 改變成本時，依據目前的加價比例更新報價
+                item.quotePrice = Math.round(item.costPrice * (1 + item.markup / 100));
+            } else if (field === 'markup') {
+                item.markup = val;
+                // 改變 % 數時，依據成本更新報價
+                item.quotePrice = Math.round(item.costPrice * (1 + item.markup / 100));
+            } else if (field === 'quotePrice') {
+                item.quotePrice = val;
+                // 改變報價時，反推加價比例 (避免除以 0)
+                item.markup = item.costPrice > 0 ? Math.round(((item.quotePrice - item.costPrice) / item.costPrice) * 100) : 0;
+            }
+
+            // 更新特定欄位的數值，不重新渲染整張卡片以防輸入中斷
+            document.getElementById(`markup-${id}`).value = item.markup;
+            document.getElementById(`quote-${id}`).value = item.quotePrice;
+
+            renderPreviewTable();
+            calculateTotal();
+        }
+
+        // 其他文字輸入更新
+        function updateTextData(id, field, value) {
             const item = items.find(i => i.id === id);
             if(item) {
-                item[field] = field === 'qty' || field === 'price' ? Number(value) : value;
+                item[field] = value;
                 renderPreviewTable();
-                calculateTotal();
+                saveData();
             }
         }
 
         function handleImageUpload(id, event) {
             const file = event.target.files[0];
             if (!file) return;
-            
             const reader = new FileReader();
             reader.onload = function(e) {
                 const item = items.find(i => i.id === id);
@@ -323,26 +399,10 @@
                 card.draggable = true;
                 card.dataset.index = index;
 
-                // --- 拖曳排序邏輯 ---
-                card.addEventListener('dragstart', function(e) {
-                    draggedItemIndex = index;
-                    setTimeout(() => { this.classList.add('opacity-40', 'border-blue-400', 'border-dashed'); }, 0);
-                });
-
-                card.addEventListener('dragend', function() {
-                    this.classList.remove('opacity-40', 'border-blue-400', 'border-dashed');
-                    draggedItemIndex = null;
-                });
-
-                card.addEventListener('dragover', function(e) {
-                    e.preventDefault();
-                    this.classList.add('bg-blue-50');
-                });
-
-                card.addEventListener('dragleave', function() {
-                    this.classList.remove('bg-blue-50');
-                });
-
+                card.addEventListener('dragstart', function(e) { draggedItemIndex = index; setTimeout(() => { this.classList.add('opacity-40', 'border-blue-400', 'border-dashed'); }, 0); });
+                card.addEventListener('dragend', function() { this.classList.remove('opacity-40', 'border-blue-400', 'border-dashed'); draggedItemIndex = null; });
+                card.addEventListener('dragover', function(e) { e.preventDefault(); this.classList.add('bg-blue-50'); });
+                card.addEventListener('dragleave', function() { this.classList.remove('bg-blue-50'); });
                 card.addEventListener('drop', function(e) {
                     e.preventDefault();
                     this.classList.remove('bg-blue-50');
@@ -355,7 +415,6 @@
                         saveData();
                     }
                 });
-                // -------------------
                 
                 card.innerHTML = `
                     <div class="flex justify-between items-center mb-3 border-b pb-2 cursor-move" title="按住此處拖曳排序">
@@ -364,31 +423,41 @@
                             <span class="font-bold text-sm text-gray-700">項目 ${index + 1}</span>
                         </div>
                         <div class="flex gap-3">
-                            <button onclick="duplicateItem(${item.id})" class="text-blue-500 text-xs hover:text-blue-700 transition-colors cursor-pointer">複製此項目</button>
-                            <button onclick="removeItem(${item.id})" class="text-red-500 text-xs hover:text-red-700 transition-colors cursor-pointer">刪除</button>
+                            <button onclick="duplicateItem(${item.id})" class="text-blue-500 text-xs hover:text-blue-700 transition-colors">複製此項目</button>
+                            <button onclick="removeItem(${item.id})" class="text-red-500 text-xs hover:text-red-700 transition-colors">刪除</button>
                         </div>
                     </div>
                     
-                    <div class="flex items-center gap-3 mb-3 border p-2 rounded bg-gray-50">
-                        <div class="w-16 h-16 bg-white border border-gray-300 rounded overflow-hidden flex items-center justify-center flex-shrink-0">
-                            ${item.image ? `<img src="${item.image}" class="w-full h-full object-cover">` : `<span class="text-xs text-gray-400">上傳圖片</span>`}
+                    <div class="flex items-center gap-3 mb-3">
+                        <div class="w-14 h-14 bg-gray-50 border border-gray-300 rounded overflow-hidden flex items-center justify-center flex-shrink-0">
+                            ${item.image ? `<img src="${item.image}" class="w-full h-full object-cover">` : `<span class="text-[10px] text-gray-400">上傳圖片</span>`}
                         </div>
-                        <input type="file" accept="image/*" onchange="handleImageUpload(${item.id}, event)" class="text-sm text-gray-600 w-full file:mr-4 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+                        <input type="file" accept="image/*" onchange="handleImageUpload(${item.id}, event)" class="text-xs text-gray-600 w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3 text-sm">
-                        <input type="text" placeholder="使用空間" value="${item.space}" oninput="updateItemData(${item.id}, 'space', this.value)" class="p-2 border border-gray-300 rounded col-span-2 focus:outline-none focus:border-blue-500">
-                        <input type="text" placeholder="品名 (如: 訂製單人沙發)" value="${item.name}" oninput="updateItemData(${item.id}, 'name', this.value)" class="p-2 border border-gray-300 rounded col-span-2 focus:outline-none focus:border-blue-500">
-                        <input type="text" placeholder="型號" value="${item.model}" oninput="updateItemData(${item.id}, 'model', this.value)" class="p-2 border border-gray-300 rounded focus:outline-none focus:border-blue-500">
-                        <input type="text" placeholder="規格尺寸(cm)" value="${item.size}" oninput="updateItemData(${item.id}, 'size', this.value)" class="p-2 border border-gray-300 rounded focus:outline-none focus:border-blue-500">
-                        
-                        <div class="flex items-center gap-2">
-                            <span class="text-gray-600 whitespace-nowrap">數量:</span>
-                            <input type="number" min="1" value="${item.qty}" oninput="updateItemData(${item.id}, 'qty', this.value)" class="p-2 border border-gray-300 rounded w-full focus:outline-none focus:border-blue-500">
+                    <div class="grid grid-cols-12 gap-2 text-sm">
+                        <input type="text" placeholder="空間" value="${item.space}" oninput="updateTextData(${item.id}, 'space', this.value)" class="col-span-3 p-1.5 border border-gray-300 rounded focus:border-blue-500 outline-none">
+                        <input type="text" placeholder="品名 (如: 單人沙發)" value="${item.name}" oninput="updateTextData(${item.id}, 'name', this.value)" class="col-span-9 p-1.5 border border-gray-300 rounded focus:border-blue-500 outline-none">
+                        <input type="text" placeholder="型號" value="${item.model}" oninput="updateTextData(${item.id}, 'model', this.value)" class="col-span-6 p-1.5 border border-gray-300 rounded focus:border-blue-500 outline-none">
+                        <input type="text" placeholder="尺寸(cm)" value="${item.size}" oninput="updateTextData(${item.id}, 'size', this.value)" class="col-span-6 p-1.5 border border-gray-300 rounded focus:border-blue-500 outline-none">
+                    </div>
+                    
+                    <div class="mt-3 bg-slate-50 p-2 rounded border border-slate-200 grid grid-cols-4 gap-2 text-xs">
+                        <div>
+                            <span class="text-gray-500 block mb-1">數量</span>
+                            <input type="number" min="1" value="${item.qty}" oninput="handlePricingChange(${item.id}, 'qty', this.value)" class="w-full p-1.5 border rounded outline-none focus:border-blue-500">
                         </div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-gray-600 whitespace-nowrap">單價:</span>
-                            <input type="number" min="0" value="${item.price}" oninput="updateItemData(${item.id}, 'price', this.value)" class="p-2 border border-gray-300 rounded w-full focus:outline-none focus:border-blue-500">
+                        <div>
+                            <span class="text-gray-500 block mb-1">單位成本</span>
+                            <input type="number" min="0" value="${item.costPrice}" oninput="handlePricingChange(${item.id}, 'costPrice', this.value)" class="w-full p-1.5 border rounded outline-none focus:border-blue-500 bg-white">
+                        </div>
+                        <div>
+                            <span class="text-gray-500 block mb-1">加價利潤 %</span>
+                            <input type="number" id="markup-${item.id}" value="${item.markup}" oninput="handlePricingChange(${item.id}, 'markup', this.value)" class="w-full p-1.5 border rounded outline-none focus:border-blue-500 bg-white text-blue-600 font-bold">
+                        </div>
+                        <div>
+                            <span class="text-gray-800 font-bold block mb-1">報價單價</span>
+                            <input type="number" id="quote-${item.id}" value="${item.quotePrice}" oninput="handlePricingChange(${item.id}, 'quotePrice', this.value)" class="w-full p-1.5 border border-gray-400 rounded outline-none focus:border-blue-500 font-bold bg-white">
                         </div>
                     </div>
                 `;
@@ -401,48 +470,78 @@
             tbody.innerHTML = '';
             
             items.forEach((item, index) => {
-                const amount = item.qty * item.price;
+                const totalQuote = item.qty * item.quotePrice;
+                const totalCost = item.qty * item.costPrice;
+                const grossProfit = totalQuote - totalCost;
+                
                 const tr = document.createElement('tr');
                 tr.className = 'table-row';
                 
                 tr.innerHTML = `
                     <td class="text-center">${index + 1}</td>
                     <td>
-                        <div class="w-20 h-20 bg-gray-50 border border-gray-200 overflow-hidden flex items-center justify-center m-auto">
-                            ${item.image ? `<img src="${item.image}" class="w-full h-full object-cover">` : `<span class="text-xs text-gray-400">無</span>`}
+                        <div class="w-16 h-16 bg-white border border-gray-200 overflow-hidden flex items-center justify-center m-auto">
+                            ${item.image ? `<img src="${item.image}" class="w-full h-full object-cover">` : `<span class="text-[10px] text-gray-300">無</span>`}
                         </div>
                     </td>
-                    <td>${item.space}</td>
+                    <td class="only-quote text-gray-600">${item.space}</td>
                     <td>
-                        <div class="font-bold text-base mb-1">${item.name}</div>
-                        ${item.model ? `<div class="text-xs text-gray-500 leading-tight">型號: ${item.model}</div>` : ''}
-                        ${item.size ? `<div class="text-xs text-gray-500 leading-tight">尺寸: ${item.size}</div>` : ''}
+                        <div class="font-bold text-sm mb-0.5 text-gray-800">${item.name}</div>
+                        ${item.model ? `<div class="text-[11px] text-gray-500">型號: ${item.model}</div>` : ''}
+                        ${item.size ? `<div class="text-[11px] text-gray-500">尺寸: ${item.size}</div>` : ''}
                     </td>
-                    <td class="text-center">${item.qty}</td>
-                    <td class="text-right">$${item.price.toLocaleString()}</td>
-                    <td class="text-right font-semibold">$${amount.toLocaleString()}</td>
+                    <td class="text-center font-medium">${item.qty}</td>
+                    
+                    <td class="only-quote text-right">$${item.quotePrice.toLocaleString()}</td>
+                    <td class="only-quote text-right font-bold">$${totalQuote.toLocaleString()}</td>
+
+                    <td class="only-cost text-right text-gray-500">$${item.costPrice.toLocaleString()}</td>
+                    <td class="only-cost text-right font-bold">$${item.quotePrice.toLocaleString()}</td>
+                    <td class="only-cost text-right font-bold text-green-600">$${grossProfit.toLocaleString()}</td>
                 `;
                 tbody.appendChild(tr);
             });
         }
 
         function calculateTotal(shouldSave = true) {
-            const subtotal = items.reduce((sum, item) => sum + (item.qty * item.price), 0);
+            // 計算總和數據
+            let sumQuote = 0;
+            let sumCost = 0;
+            
+            items.forEach(item => {
+                sumQuote += (item.qty * item.quotePrice);
+                sumCost += (item.qty * item.costPrice);
+            });
+
+            const netProfit = sumQuote - sumCost;
+            const marginPercent = sumQuote > 0 ? ((netProfit / sumQuote) * 100).toFixed(1) : 0;
+            
+            // Lita 分潤計算
+            const litaPercentValue = Number(document.getElementById('litaPercent').value) || 0;
+            const litaProfit = Math.round(netProfit * (litaPercentValue / 100));
+
+            // 更新儀表板 (成本模式)
+            document.getElementById('dash-quote').innerText = `$${sumQuote.toLocaleString()}`;
+            document.getElementById('dash-cost').innerText = `$${sumCost.toLocaleString()}`;
+            document.getElementById('dash-profit').innerText = `$${netProfit.toLocaleString()}`;
+            document.getElementById('dash-margin').innerText = `(${marginPercent}%)`;
+            document.getElementById('dash-lita-percent').innerText = litaPercentValue;
+            document.getElementById('dash-lita-profit').innerText = `$${litaProfit.toLocaleString()}`;
+
+            // 計算稅金 (報價模式)
             const taxType = document.getElementById('taxType').value;
             let tax = 0;
-            
             if(taxType === 'include') {
-                tax = Math.round(subtotal * 0.05);
+                tax = Math.round(sumQuote * 0.05);
                 document.getElementById('tax-row').classList.remove('hidden');
             } else {
                 document.getElementById('tax-row').classList.add('hidden');
             }
+            const finalTotal = sumQuote + tax;
             
-            const total = subtotal + tax;
-            
-            document.getElementById('preview-subtotal').innerText = `$${subtotal.toLocaleString()}`;
+            document.getElementById('preview-subtotal').innerText = `$${sumQuote.toLocaleString()}`;
             document.getElementById('preview-tax').innerText = `$${tax.toLocaleString()}`;
-            document.getElementById('preview-total').innerText = `$${total.toLocaleString()}`;
+            document.getElementById('preview-total').innerText = `$${finalTotal.toLocaleString()}`;
             
             if(shouldSave) saveData();
         }
