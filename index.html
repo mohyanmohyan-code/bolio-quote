@@ -9,6 +9,7 @@
         .a4-page {
             width: 210mm;
             min-height: 297mm;
+            height: max-content; /* 修正核心：讓白紙背景隨著內容無限延伸 */
             background: white;
             box-shadow: 0 0 15px rgba(0,0,0,0.1);
             margin: 0 auto;
@@ -21,13 +22,13 @@
         /* 友善高度近視的 Hover 效果：柔和淺藍底 + 左側深藍定位線 */
         .table-row {
             border-bottom: 1px solid #eee;
-            border-left: 4px solid transparent; /* 預設隱藏的左側邊線 */
+            border-left: 4px solid transparent; 
             transition: all 0.2s ease;
         }
         .table-row td { padding: 10px 4px; vertical-align: middle; }
         .table-row:hover {
-            background-color: #f0f7ff; /* 柔和莫蘭迪淺藍 */
-            border-left: 4px solid #3b82f6; /* 醒目的深藍定位線 */
+            background-color: #f0f7ff; 
+            border-left: 4px solid #3b82f6; 
         }
 
         /* 模式切換的視覺隱藏 */
@@ -42,7 +43,6 @@
             .a4-page { box-shadow: none !important; margin: 0 auto !important; width: 210mm !important; min-height: auto !important; }
             tr, .avoid-break { page-break-inside: avoid; }
             thead { display: table-header-group; }
-            /* 列印時取消 hover 效果 */
             .table-row:hover { background-color: transparent; border-left: 4px solid transparent; }
         }
     </style>
@@ -100,11 +100,11 @@
                 <button onclick="addItem()" class="bg-blue-600 text-white px-3 py-1 text-sm rounded hover:bg-blue-700 transition-colors shadow-sm">+ 新增項目</button>
             </div>
             <div id="items-container" class="flex flex-col gap-4 pb-12">
-                </div>
+            </div>
         </div>
     </div>
 
-    <div id="preview-section" class="w-2/3 overflow-y-auto p-8 bg-gray-300 flex justify-center">
+    <div id="preview-section" class="w-2/3 overflow-y-auto p-8 bg-gray-300 flex justify-center items-start">
         <div class="a4-page relative flex flex-col">
             
             <div class="flex justify-between items-end border-b-2 border-gray-800 pb-4 mb-4">
@@ -153,17 +153,15 @@
                         <th class="only-quote w-16">空間</th>
                         <th>品名 / 規格</th>
                         <th class="w-10 text-center">數量</th>
-                        
                         <th class="only-quote w-20 text-right">單價</th>
                         <th class="only-quote w-24 text-right">金額</th>
-                        
                         <th class="only-cost w-20 text-right text-gray-500">單位成本</th>
                         <th class="only-cost w-20 text-right">報價單價</th>
                         <th class="only-cost w-20 text-right text-green-600">單項毛利</th>
                     </tr>
                 </thead>
                 <tbody id="preview-tbody">
-                    </tbody>
+                </tbody>
             </table>
 
             <div class="flex justify-end mb-6 avoid-break only-quote">
@@ -211,7 +209,6 @@
         let draggedItemIndex = null;
         let saveTimeout = null;
 
-        // --- UI 模式切換邏輯 ---
         function switchMode(mode) {
             const body = document.getElementById('app-body');
             const btnQuote = document.getElementById('btn-mode-quote');
@@ -306,7 +303,7 @@
             const newItem = {
                 id: Date.now(),
                 image: '', space: '', name: '', model: '', size: '', qty: 1, 
-                costPrice: 0, markup: 30, quotePrice: 0 // 新增成本與利潤欄位
+                costPrice: 0, markup: 30, quotePrice: 0
             };
             items.push(newItem);
             renderInputCards();
@@ -333,7 +330,6 @@
             calculateTotal();
         }
 
-        // --- 智慧雙向連動計算核心 ---
         function handlePricingChange(id, field, value) {
             const item = items.find(i => i.id === id);
             if(!item) return;
@@ -343,19 +339,15 @@
                 item.qty = val;
             } else if (field === 'costPrice') {
                 item.costPrice = val;
-                // 改變成本時，依據目前的加價比例更新報價
                 item.quotePrice = Math.round(item.costPrice * (1 + item.markup / 100));
             } else if (field === 'markup') {
                 item.markup = val;
-                // 改變 % 數時，依據成本更新報價
                 item.quotePrice = Math.round(item.costPrice * (1 + item.markup / 100));
             } else if (field === 'quotePrice') {
                 item.quotePrice = val;
-                // 改變報價時，反推加價比例 (避免除以 0)
                 item.markup = item.costPrice > 0 ? Math.round(((item.quotePrice - item.costPrice) / item.costPrice) * 100) : 0;
             }
 
-            // 更新特定欄位的數值，不重新渲染整張卡片以防輸入中斷
             document.getElementById(`markup-${id}`).value = item.markup;
             document.getElementById(`quote-${id}`).value = item.quotePrice;
 
@@ -363,7 +355,6 @@
             calculateTotal();
         }
 
-        // 其他文字輸入更新
         function updateTextData(id, field, value) {
             const item = items.find(i => i.id === id);
             if(item) {
@@ -504,7 +495,6 @@
         }
 
         function calculateTotal(shouldSave = true) {
-            // 計算總和數據
             let sumQuote = 0;
             let sumCost = 0;
             
@@ -516,11 +506,9 @@
             const netProfit = sumQuote - sumCost;
             const marginPercent = sumQuote > 0 ? ((netProfit / sumQuote) * 100).toFixed(1) : 0;
             
-            // Lita 分潤計算
             const litaPercentValue = Number(document.getElementById('litaPercent').value) || 0;
             const litaProfit = Math.round(netProfit * (litaPercentValue / 100));
 
-            // 更新儀表板 (成本模式)
             document.getElementById('dash-quote').innerText = `$${sumQuote.toLocaleString()}`;
             document.getElementById('dash-cost').innerText = `$${sumCost.toLocaleString()}`;
             document.getElementById('dash-profit').innerText = `$${netProfit.toLocaleString()}`;
@@ -528,7 +516,6 @@
             document.getElementById('dash-lita-percent').innerText = litaPercentValue;
             document.getElementById('dash-lita-profit').innerText = `$${litaProfit.toLocaleString()}`;
 
-            // 計算稅金 (報價模式)
             const taxType = document.getElementById('taxType').value;
             let tax = 0;
             if(taxType === 'include') {
